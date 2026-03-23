@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import { Box, Typography, Button, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Chip, IconButton } from '@mui/material'
 import { ExpandMore, ExpandLess } from '@mui/icons-material'
 import { useTheme } from '@mui/material/styles'
+import { useAuth } from '@/contexts/AuthContext'
+import api from '@/lib/api'
 import InvestmentLookupIllustration from './InvestmentLookupIllustration'
 import InvestmentCard from './InvestmentCard'
 import styles from './InvestmentsSection.module.css'
@@ -21,6 +23,15 @@ interface Investment {
   created_at: string
 }
 
+interface TradingHolding {
+  id: string
+  symbol: string
+  shares: number
+  avg_cost: number
+  created_at: string
+  updated_at: string
+}
+
 interface InvestmentsSectionProps {
   isPositionsExpanded?: boolean
   onTogglePositions?: () => void
@@ -32,12 +43,17 @@ export default function InvestmentsSection({
 }: InvestmentsSectionProps) {
   const router = useRouter()
   const theme = useTheme()
+  const { isAuthenticated } = useAuth()
   const [investments, setInvestments] = useState<Investment[]>([])
+  const [tradingHoldings, setTradingHoldings] = useState<TradingHolding[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     fetchInvestments()
-  }, [])
+    if (isAuthenticated) {
+      fetchTradingHoldings()
+    }
+  }, [isAuthenticated])
 
   const fetchInvestments = async () => {
     try {
@@ -53,6 +69,14 @@ export default function InvestmentsSection({
     }
   }
 
+  const fetchTradingHoldings = async () => {
+    try {
+      const res = await api.get('/trading/holdings')
+      setTradingHoldings(res.data.holdings || [])
+    } catch (error) {
+      console.error('Error fetching trading holdings:', error)
+    }
+  }
 
   // Group investments by asset type (marketplace / secondary trading only)
   const secondaryTradingInvestments = investments.filter(
@@ -89,7 +113,7 @@ export default function InvestmentsSection({
     }
   }
 
-  const hasPositions = secondaryTradingInvestments.length > 0
+  const hasPositions = secondaryTradingInvestments.length > 0 || tradingHoldings.length > 0
 
   if (loading) {
     return (
@@ -151,11 +175,42 @@ export default function InvestmentsSection({
 
           {isPositionsExpanded && (
             <Box className={styles.tableContainer}>
+              {/* Trading Holdings */}
+              {tradingHoldings.length > 0 && (
+                <Box sx={{ mb: 3 }}>
+                  <Typography variant="subtitle1" sx={{ color: '#ffffff', fontWeight: 600, mb: 2 }}>
+                    Share Holdings
+                  </Typography>
+                  <TableContainer>
+                    <Table>
+                      <TableHead>
+                        <TableRow>
+                          <TableCell sx={{ color: '#888888', fontWeight: 600, borderColor: 'rgba(255, 255, 255, 0.1)' }}>Symbol</TableCell>
+                          <TableCell align="right" sx={{ color: '#888888', fontWeight: 600, borderColor: 'rgba(255, 255, 255, 0.1)' }}>Shares</TableCell>
+                          <TableCell align="right" sx={{ color: '#888888', fontWeight: 600, borderColor: 'rgba(255, 255, 255, 0.1)' }}>Avg Cost</TableCell>
+                          <TableCell align="right" sx={{ color: '#888888', fontWeight: 600, borderColor: 'rgba(255, 255, 255, 0.1)' }}>Total Value</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {tradingHoldings.map((holding) => (
+                          <TableRow key={holding.id} sx={{ '&:hover': { backgroundColor: 'rgba(255, 255, 255, 0.03)' } }}>
+                            <TableCell sx={{ color: '#ffffff', borderColor: 'rgba(255, 255, 255, 0.1)' }}>{holding.symbol}</TableCell>
+                            <TableCell align="right" sx={{ color: '#ffffff', borderColor: 'rgba(255, 255, 255, 0.1)' }}>{holding.shares}</TableCell>
+                            <TableCell align="right" sx={{ color: '#888888', borderColor: 'rgba(255, 255, 255, 0.1)' }}>{formatCurrency(holding.avg_cost)}</TableCell>
+                            <TableCell align="right" sx={{ color: '#8affc1', borderColor: 'rgba(255, 255, 255, 0.1)', fontWeight: 600 }}>{formatCurrency(holding.shares * holding.avg_cost)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </Box>
+              )}
+
               {/* Secondary Trading Positions */}
               {secondaryTradingInvestments.length > 0 && (
                 <Box sx={{ mb: 3 }}>
                   <Typography variant="subtitle1" sx={{ color: '#ffffff', fontWeight: 600, mb: 2 }}>
-                    Marketplace
+                    Marketplace Investments
                   </Typography>
                   <TableContainer>
                     <Table>

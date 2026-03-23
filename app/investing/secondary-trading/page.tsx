@@ -11,7 +11,7 @@
  * Utils: import { formatCurrency, slugify } from '@/lib/investmentUtils'
  */
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Header from '@/components/Header'
 import {
@@ -20,11 +20,21 @@ import {
   Typography,
   Grid,
   Paper,
+  TextField,
+  Select,
+  MenuItem,
+  InputAdornment,
+  IconButton,
+  Pagination,
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import { useAuth } from '@/contexts/AuthContext'
 import secondaryTradingAssets from '@/data/secondaryTradingAssets.json'
 import { formatCurrency, getSecondaryTradingSymbol, getSeededColor } from '@/lib/investmentUtils'
+import SearchIcon from '@mui/icons-material/Search'
+import ClearIcon from '@mui/icons-material/Clear'
+import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward'
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
 
 type Asset = {
   id: string
@@ -46,6 +56,54 @@ export default function SecondaryTradingPage() {
   const { user, isAuthenticated } = useAuth()
   const allAssets = secondaryTradingAssets.investments as Asset[]
 
+  const [searchText, setSearchText] = useState<string>('')
+  const [categoryFilter, setCategoryFilter] = useState<string>('all')
+  const [sortOption, setSortOption] = useState<string>('name_asc')
+  const [pageSize, setPageSize] = useState<number>(25)
+  const [currentPage, setCurrentPage] = useState<number>(1)
+
+  const categories = useMemo(() => {
+    const setCat = new Set(allAssets.map(a => a.category || 'other'))
+    return ['all', ...Array.from(setCat).sort()]
+  }, [allAssets])
+
+  const filteredAssets = useMemo(() => {
+    const q = searchText.trim().toLowerCase()
+    return allAssets.filter(a => {
+      const matchesQuery = !q || (`${a.title} ${a.symbol || ''}`).toLowerCase().includes(q)
+      const matchesCategory = categoryFilter === 'all' || a.category === categoryFilter
+      return matchesQuery && matchesCategory
+    })
+  }, [allAssets, searchText, categoryFilter])
+
+  const capitalize = (s: string) => s.split(/[-_ ]+/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+
+  const displayedAssets = useMemo(() => {
+    const list = [...filteredAssets]
+    switch (sortOption) {
+      case 'name_asc':
+        return list.sort((a, b) => a.title.localeCompare(b.title))
+      case 'name_desc':
+        return list.sort((a, b) => b.title.localeCompare(a.title))
+      case 'price_asc':
+        return list.sort((a, b) => (a.currentValue ?? 0) - (b.currentValue ?? 0))
+      case 'price_desc':
+        return list.sort((a, b) => (b.currentValue ?? 0) - (a.currentValue ?? 0))
+      case 'perf_asc':
+        return list.sort((a, b) => (a.performancePercent ?? 0) - (b.performancePercent ?? 0))
+      case 'perf_desc':
+        return list.sort((a, b) => (b.performancePercent ?? 0) - (a.performancePercent ?? 0))
+      default:
+        return list
+    }
+  }, [filteredAssets, sortOption])
+
+  const pageCount = Math.max(1, Math.ceil(displayedAssets.length / pageSize))
+  const paginatedAssets = useMemo(() => {
+    const start = (currentPage - 1) * pageSize
+    return displayedAssets.slice(start, start + pageSize)
+  }, [displayedAssets, currentPage, pageSize])
+
   // ─── Replace this placeholder layout with your implementation ───
 
   return (
@@ -63,17 +121,75 @@ export default function SecondaryTradingPage() {
         {/* Search & Filters */}
         <Paper sx={{
           p: 2, mb: 3,
-          border: '1px dashed rgba(255,255,255,0.15)',
+          border: '1px solid rgba(255,255,255,0.15)',
           borderRadius: 2,
         }}>
-          <Typography sx={{ color: '#555', fontSize: '14px' }}>
-            Search & filter controls
-          </Typography>
+          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+            <TextField
+              size="small"
+              placeholder="Search by name or symbol"
+              value={searchText}
+              onChange={(e) => { setSearchText(e.target.value); setCurrentPage(1) }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start"><SearchIcon sx={{ color: '#999' }} /></InputAdornment>
+                ),
+                endAdornment: (
+                  searchText ? (
+                    <InputAdornment position="end">
+                      <IconButton size="small" onClick={() => { setSearchText(''); setCurrentPage(1) }}>
+                        <ClearIcon sx={{ color: '#999' }} />
+                      </IconButton>
+                    </InputAdornment>
+                  ) : null
+                )
+              }}
+              sx={{ minWidth: 260, backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: 1 }}
+            />
+
+            <Select
+              size="small"
+              value={categoryFilter}
+              onChange={(e) => { setCategoryFilter(String(e.target.value)); setCurrentPage(1) }}
+              sx={{ minWidth: 160, backgroundColor: 'rgba(255,255,255,0.02)', color: '#fff' }}
+            >
+              {categories.map(cat => (
+                <MenuItem key={cat} value={cat}>{cat === 'all' ? 'All categories' : capitalize(cat)}</MenuItem>
+              ))}
+            </Select>
+
+            <Select
+              size="small"
+              value={sortOption}
+              onChange={(e) => { setSortOption(String(e.target.value)); setCurrentPage(1) }}
+              sx={{ minWidth: 200, backgroundColor: 'rgba(255,255,255,0.02)', color: '#fff' }}
+            >
+              <MenuItem value="name_asc">Name (A–Z)</MenuItem>
+              <MenuItem value="name_desc">Name (Z–A)</MenuItem>
+              <MenuItem value="price_asc">Price ↑</MenuItem>
+              <MenuItem value="price_desc">Price ↓</MenuItem>
+              <MenuItem value="perf_asc">Performance ↑</MenuItem>
+              <MenuItem value="perf_desc">Performance ↓</MenuItem>
+            </Select>
+            <Select
+              size="small"
+              value={String(pageSize)}
+              onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1) }}
+              sx={{ minWidth: 120, backgroundColor: 'rgba(255,255,255,0.02)', color: '#fff' }}
+            >
+              <MenuItem value="25">25 per page</MenuItem>
+              <MenuItem value="50">50 per page</MenuItem>
+            </Select>
+
+            <Box sx={{ ml: 1, color: '#888', fontSize: 13 }}>
+              {displayedAssets.length} assets
+            </Box>
+          </Box>
         </Paper>
 
         {/* Asset Cards */}
         <Grid container spacing={2}>
-          {allAssets.map((asset) => {
+          {paginatedAssets.map((asset) => {
             const symbol = getSecondaryTradingSymbol(asset.title, asset.symbol)
             return (
               <Grid item xs={12} sm={6} md={4} key={asset.id}>
@@ -81,7 +197,7 @@ export default function SecondaryTradingPage() {
                   onClick={() => router.push(`/investing/secondary-trading/${asset.id}`)}
                   sx={{
                     p: 2.5,
-                    border: '1px dashed rgba(255,255,255,0.15)',
+                    border: '1px solid rgba(255,255,255,0.15)',
                     borderRadius: 2,
                     cursor: 'pointer',
                     '&:hover': { borderColor: 'rgba(0, 255, 136, 0.3)' },
@@ -123,18 +239,24 @@ export default function SecondaryTradingPage() {
           })}
         </Grid>
 
-        {/* Remove this notice once you start building */}
-        <Paper sx={{
-          mt: 4, p: 2.5,
-          border: '1px dashed rgba(255, 200, 0, 0.25)',
-          borderRadius: 2,
-          backgroundColor: 'rgba(255, 200, 0, 0.02)',
-        }}>
-          <Typography sx={{ color: '#998a00', fontSize: '13px', lineHeight: 1.7 }}>
-            The layout above is a generic wireframe to help you get started.
-            Remove it and build your own — this is your playground, feel free to explore.
-          </Typography>
-        </Paper>
+        {/* Pagination Controls */}
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 3 }}>
+          <Box>
+            <Typography sx={{ color: '#888', fontSize: 13 }}>
+              Showing {(displayedAssets.length === 0) ? 0 : (Math.min(displayedAssets.length, (currentPage - 1) * pageSize + 1))}
+              {' '}–{' '}
+              {Math.min(currentPage * pageSize, displayedAssets.length)} of {displayedAssets.length}
+            </Typography>
+          </Box>
+
+          <Pagination
+            count={pageCount}
+            page={currentPage}
+            onChange={(_, p) => setCurrentPage(p)}
+            color="primary"
+            shape="rounded"
+          />
+        </Box>
       </Container>
     </Box>
   )

@@ -1,3 +1,17 @@
+// --- Trading cash balance helpers ---
+function getCashBalance(userId: string): number {
+  const row = db.prepare('SELECT cash_balance FROM trading_balances WHERE user_id = ?').get(userId) as { cash_balance: number } | undefined
+  return row ? row.cash_balance : 0
+}
+
+function updateCashBalance(userId: string, newBalance: number) {
+  db.prepare('UPDATE trading_balances SET cash_balance = ?, updated_at = datetime(\'now\') WHERE user_id = ?').run(newBalance, userId)
+}
+
+function adjustCashBalance(userId: string, delta: number) {
+  const current = getCashBalance(userId)
+  updateCashBalance(userId, current + delta)
+}
 import crypto from 'crypto'
 import db from '@/lib/db'
 
@@ -126,6 +140,12 @@ export function matchOrder(
 
       upsertHolding(buyerId, symbol, fillQty, tradePrice)
       upsertHolding(sellerId, symbol, -fillQty, tradePrice)
+
+      // --- Cash handling ---
+      const total = fillQty * tradePrice
+      // Buyer pays, seller receives
+      adjustCashBalance(buyerId, -total)
+      adjustCashBalance(sellerId, total)
 
       remaining -= fillQty
     }
